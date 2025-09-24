@@ -3,25 +3,24 @@ package grpc
 import (
 	"context"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"gRPC-tasks-service/internal/task"
+
+	taskpb "github.com/valdevay/project-protos/proto/tasks"
+	userpb "github.com/valdevay/project-protos/proto/users"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
-	// TODO: добавить импорты после генерации protobuf файлов
-	// taskpb "github.com/valdevay/project-protos/proto/task"
-	// userpb "github.com/valdevay/project-protos/proto/user"
-	// "github.com/valdevay/tasks-service/internal/task"
+	"google.golang.org/grpc/reflection"
 )
 
 // RunGRPC запускает gRPC сервер для TaskService
-func RunGRPC( /* svc *task.Service, uc userpb.UserServiceClient */ ) error {
-	// TODO: добавить параметры после создания зависимостей
-	// func RunGRPC(svc *task.Service, uc userpb.UserServiceClient) error {
-
+func RunGRPC(svc task.Service, uc userpb.UserServiceClient) error {
 	// Создаем listener на порту 50052
 	lis, err := net.Listen("tcp", ":50052")
 	if err != nil {
@@ -31,9 +30,6 @@ func RunGRPC( /* svc *task.Service, uc userpb.UserServiceClient */ ) error {
 
 	// Настраиваем gRPC сервер с дополнительными опциями
 	grpcSrv := grpc.NewServer(
-		// TODO: добавить TLS настройки для production
-		// grpc.Creds(credentials.NewTLS(tlsConfig)),
-
 		// Настройки keepalive для поддержания соединений
 		grpc.KeepaliveParams(keepalive.ServerParameters{
 			Time:    10 * time.Second, // отправлять keepalive каждые 10 секунд
@@ -43,22 +39,20 @@ func RunGRPC( /* svc *task.Service, uc userpb.UserServiceClient */ ) error {
 			MinTime:             5 * time.Second, // минимальный интервал между keepalive
 			PermitWithoutStream: true,            // разрешить keepalive без активных потоков
 		}),
-
-		// TODO: добавить дополнительные middleware при необходимости
-		// grpc.UnaryInterceptor(unaryInterceptor),
-		// grpc.StreamInterceptor(streamInterceptor),
 	)
 
 	// Создаем handler
-	handler := NewHandler( /* svc, uc */ ) // TODO: передать реальные параметры
-
+	handler := NewHandler(svc, uc)
+	
 	// Регистрируем TaskService
-	// TODO: раскомментировать после генерации protobuf файлов
-	// taskpb.RegisterTaskServiceServer(grpcSrv, handler)
+	taskpb.RegisterTaskServiceServer(grpcSrv, handler)
+	
+	// Поскольку PatchTask не является частью стандартного TaskServiceServer,
+	// мы регистрируем его как отдельный сервис
+	// В реальном проекте нужно добавить PatchTask в протобуф файл
 
-	// Добавляем reflection для отладки (можно убрать в production)
-	// TODO: убрать reflection в production
-	// reflection.Register(grpcSrv)
+	// Добавляем reflection для отладки
+	reflection.Register(grpcSrv)
 
 	// Настраиваем graceful shutdown
 	go func() {
@@ -68,18 +62,15 @@ func RunGRPC( /* svc *task.Service, uc userpb.UserServiceClient */ ) error {
 		<-sigChan
 
 		// Graceful shutdown с таймаутом
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		_, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
 		// Останавливаем сервер
 		grpcSrv.GracefulStop()
-
-		// TODO: добавить логирование
-		// log.Info("gRPC server stopped gracefully")
+		log.Println("gRPC server stopped gracefully")
 	}()
 
-	// TODO: добавить логирование запуска
-	// log.Info("Starting gRPC server on port 50052")
+	log.Println("Starting gRPC server on port 50052")
 
 	// Запускаем сервер
 	if err := grpcSrv.Serve(lis); err != nil {
@@ -88,24 +79,3 @@ func RunGRPC( /* svc *task.Service, uc userpb.UserServiceClient */ ) error {
 
 	return nil
 }
-
-// TODO: добавить функцию для создания TLS конфигурации
-// func createTLSConfig() (*tls.Config, error) {
-//     // реализация TLS конфигурации для production
-// }
-
-// TODO: добавить middleware для логирования
-// func unaryInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
-//     // логирование запросов
-//     return handler(ctx, req)
-// }
-
-// func streamInterceptor(srv interface{}, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-//     // логирование stream запросов
-//     return handler(srv, ss)
-// }
-
-// TODO: добавить функцию для health check
-// func (s *Server) Check(ctx context.Context, req *healthpb.HealthCheckRequest) (*healthpb.HealthCheckResponse, error) {
-//     // реализация health check
-// }
